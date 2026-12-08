@@ -9,12 +9,15 @@ Program tamamen yerel çalışır; öğrenci verileri ve fotoğraflar bilgisayar
 **Kartlar**
 - **Öğle Arası İzin Kartı:** yatay (85,6 × 54 mm), A4'e 2×5 = **10 kart**. Fotoğraf, ad soyad, sınıf, okul no, öğle arası saati, açıklama metni, müdür imza alanı ve isteğe bağlı QR kod.
 - **Öğrenci Kimlik Kartı:** dikey (54 × 85,6 mm), A4'e 3×3 = **9 kart**. Yuvarlak fotoğraf, ad soyad, sınıf, okul no, geçerlilik yılı, imza alanı ve isteğe bağlı QR kod.
+- **Öğretmen Kimlik Kartı:** dikey, A4'e 3×3 = **9 kart**. Öğretmen listesi program içinde tutulur (ekle / düzenle / sil); her öğretmen için ad soyad, görev (listeden seçilir veya yazılır) ve fotoğraf girilir.
+- **Nöbetçi Öğretmen Kartı:** dikey, A4'e 3×3 = **9 kart**. Kişiye bağlı olmayan genel karttır; "Adı Soyadı / Nöbet Yeri / Tarih" alanları elle (silinebilir kalemle) doldurulabilir. İstenirse nöbet yeri karta önceden yazdırılır. İstenen adette basılır.
 - **Ziyaretçi Kartı:** dikey, A4'e 3×3 = **9 kart**. Otomatik numaralandırma; bir sonraki basımda kaldığı numaradan devam edebilir.
+- Bakanlık logosu, beyaz yuvarlak içinde boşluk bırakmadan (kenar boşlukları otomatik kırpılarak) büyük görünür.
 - Uzun isimler ve okul adları karttan taşmaz; yazı otomatik küçülür veya iki satıra bölünür.
 - Kartlar yuvarlak köşeli tasarlanmıştır, etraflarında ince kesim çerçevesi bulunur. Sayfa ortalanır.
 
 **Canlı önizleme**
-- Sol paneldeki önizleme PDF'e giden çizimin birebir aynısıdır. Aktif sekmeye göre izin, ziyaretçi veya kimlik kartını gösterir; seçili öğrencinin gerçek bilgileri ve fotoğrafıyla güncellenir.
+- Sol paneldeki önizleme PDF'e giden çizimin birebir aynısıdır. Aktif sekmeye göre izin, ziyaretçi, kimlik, öğretmen veya nöbetçi kartını gösterir; seçili kişinin gerçek bilgileri ve fotoğrafıyla güncellenir.
 
 **Öğrenci listesi**
 - **Excel entegrasyonu:** E-Okul "Sınıf Listesi" (IOG…) ve Taşımalı Eğitim listelerini (.xls, .xlsx) okur.
@@ -32,6 +35,7 @@ Program tamamen yerel çalışır; öğrenci verileri ve fotoğraflar bilgisayar
 - Fotoğraflar kırpılarak kutuya doldurulur, telefon fotoğraflarının dönme (EXIF) bilgisi düzeltilir.
 
 **Diğer**
+- **Öğretmen fotoğrafları** öğrenci fotoğraflarından ayrı olarak programın yanındaki `ogretmen_fotograflari/` klasörüne kopyalanır.
 - **Ayarlar:** Okul adı, müdür adı, eğitim yılı, saat, renk, logo, QR tercihi ve fotoğraf klasörü `ayarlar.json` içinde saklanır.
 - **MEB kurum renkleri:** Okul öncesi, ilkokul, ortaokul, ortaöğretim vb. için hazır renkler. Kartların başlık ve vurguları seçilen renkten otomatik türetilir.
 - **Güncelleme kontrolü:** Açılışta GitHub'daki son sürümü arka planda kontrol eder.
@@ -97,7 +101,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --name "Okul_Kart_Olusturuc
 - `--hidden-import` satırı Excel okuma ve QR kodun EXE'de eksik kalmasını önler.
 - Üretilen EXE yaklaşık 80-130 MB olabilir (pandas ve PyMuPDF içerir). İlk açılışta dosyalar geçici klasöre açıldığı için birkaç saniye gecikme normaldir.
 
-EXE çalıştığında kendi yanında şu dosyaları oluşturur ve kullanır: `okul_veritabani.db` (öğrenci listesi), `ayarlar.json` (ayarlar) ve `fotograflar/` (aktarılan fotoğraflar). EXE'yi başka bir yere taşırken bu dosyaları da birlikte taşıyın.
+EXE çalıştığında kendi yanında şu dosyaları oluşturur ve kullanır: `okul_veritabani.db` (öğrenci ve öğretmen listesi), `ayarlar.json` (ayarlar), `fotograflar/` (öğrenci fotoğrafları) ve `ogretmen_fotograflari/` (öğretmen fotoğrafları). EXE'yi başka bir yere taşırken bu dosyaları da birlikte taşıyın.
 
 > **Not:** İmzasız tek dosya EXE'leri bazı antivirüs programlarında veya Windows SmartScreen'de uyarı verebilir (yanlış alarm). "Yine de çalıştır" diyebilir ya da `--onefile` yerine `--onedir` ile klasör halinde derleyebilirsiniz.
 
@@ -115,6 +119,18 @@ EXE çalıştığında kendi yanında şu dosyaları oluşturur ve kullanır: `o
 | `launcher.py` | EXE derlemesi için başlatıcı |
 | `build_exe.bat` | Tek tıkla tek dosya EXE derleme betiği |
 | `assets/` | Fontlar ve MEB logosu |
+
+## 🔄 Güncelleme Kontrolü
+
+Program açılışta arka planda GitHub'daki **son release**'e bakar; etiketi (ör. `3.0.0` veya `v3.0.0`) mevcut sürümden büyükse indirme sayfasına gitmeyi önerir. Çalışması için:
+- Repo **herkese açık (public)** olmalı,
+- Yeni sürüm GitHub'da **Release olarak yayınlanmış** (taslak/ön sürüm değil, "Latest") olmalı,
+- `app.py` içindeki `MEVCUT_SURUM` her yeni sürümde yükseltilmeli.
+
+## 📝 Sürüm Geçmişi
+
+- **3.0.0** – Öğretmen kimlik kartı ve genel nöbetçi öğretmen kartı eklendi; bakanlık logosu beyaz alanı dolduracak şekilde büyütüldü.
+- **2.0.0** – Yeni kart tasarımları (yatay izin kartı, dikey kimlik kartı), canlı önizleme, e-Okul fotoğraflı liste PDF'inden fotoğraf aktarımı, Fotoğraf sütunu, tek dosya EXE.
 
 ## 🤝 Katkıda Bulunma
 

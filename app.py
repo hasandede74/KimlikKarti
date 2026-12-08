@@ -9,21 +9,28 @@ import urllib.request
 import json
 import webbrowser
 import subprocess
-from PIL import ImageTk
+from PIL import Image, ImageOps, ImageTk
 
 from veritabani import (veritabani_olustur, ogrencileri_kaydet, ogrencileri_yukle,
-                        ogrencileri_sil, UYGULAMA_DIZINI)
+                        ogrencileri_sil, UYGULAMA_DIZINI, ogretmen_ekle, ogretmen_guncelle,
+                        ogretmenleri_yukle, ogretmenleri_sil)
 from foto_liste import (pdf_fotograflari_oku, fotograflari_kaydet, mevcut_foto_nolari,
                         FotoListeHatasi)
 from ayar_islem import ayarlari_yukle, ayarlari_kaydet
 from veri_islem import (tasimali_oku, eokul_oku, listeleri_birlestir, sinif_formatla,
                         VeriHatasi, SUTUNLAR)
-from kart_olusturucu import pdf_uret, ziyaretci_kart_uret, ogrenci_kimlik_uret, onizleme_resmi
+from kart_olusturucu import (pdf_uret, ziyaretci_kart_uret, ogrenci_kimlik_uret, ogretmen_kimlik_uret,
+                             nobetci_kart_uret, onizleme_resmi)
 
 # --- GÜNCELLEME AYARLARI ---
 GITHUB_KULLANICI = "hasandede74"
 GITHUB_REPO = "KimlikKarti"
-MEVCUT_SURUM = "2.0.0"
+MEVCUT_SURUM = "3.0.0"
+
+GOREV_ONERILERI = ["Sınıf Öğretmeni", "Okul Müdürü", "Müdür Başyardımcısı", "Müdür Yardımcısı",
+                   "Okul Öncesi Öğretmeni", "Rehber Öğretmen", "Özel Eğitim Öğretmeni",
+                   "İngilizce Öğretmeni", "Din Kültürü ve Ahlak Bilgisi Öğretmeni", "Beden Eğitimi Öğretmeni",
+                   "Müzik Öğretmeni", "Görsel Sanatlar Öğretmeni", "Bilişim Teknolojileri Öğretmeni"]
 
 ONIZLEME_GEN, ONIZLEME_YUK = 340, 205
 ISARET_ACIK, ISARET_KAPALI = "[ X ]", "[  ]"
@@ -75,8 +82,10 @@ class IzinKartiApp:
         self.okul_logo_yolu = self.kayitli_ayarlar.get("okul_logo_yolu", "")
 
         # Seçimler tabloda değil burada tutulur (arama/filtre yapınca kaybolmaz)
-        self.secili = {"izin": set(), "kimlik": set()}
-        self.son_secilen = {"izin": None, "kimlik": None}
+        self.secili = {"izin": set(), "kimlik": set(), "ogretmen": set()}
+        self.son_secilen = {"izin": None, "kimlik": None, "ogretmen": None}
+        self.ogretmen_df = pd.DataFrame(columns=["id", "ad_soyad", "gorev"])
+        self._nobetci_odak = False     # öğretmen sekmesinde önizleme nöbetçi kartını mı göstersin
         self._onizleme_job = None
 
         self.meb_renkleri = {
@@ -91,6 +100,7 @@ class IzinKartiApp:
 
         # Kayıtlı liste varsa açılışta otomatik yükle
         self.veritabanindan_yukle(sessiz=True)
+        self.ogretmenleri_yenile()
         # Güncelleme kontrolü arka planda (açılışı yavaşlatmaz)
         self._guncelleme_baslat()
 
@@ -194,6 +204,10 @@ class IzinKartiApp:
         self.notebook.add(self.tab_kimlik, text="🎓 Öğrenci Kimlik Kartı")
         self.arayuz_kimlik_karti(self.tab_kimlik)
 
+        self.tab_ogretmen = tk.Frame(self.notebook)
+        self.notebook.add(self.tab_ogretmen, text="👤 Öğretmen / Nöbetçi Kartı")
+        self.arayuz_ogretmen_karti(self.tab_ogretmen)
+
         self.notebook.bind("<<NotebookTabChanged>>", self.onizleme_guncelle)
         self.onizleme_guncelle()
 
@@ -202,7 +216,7 @@ class IzinKartiApp:
     # ------------------------------------------------------------------
     def _aktif_tip(self):
         try:
-            return ("izin", "ziyaretci", "kimlik")[self.notebook.index(self.notebook.select())]
+            return ("izin", "ziyaretci", "kimlik", "ogretmen")[self.notebook.index(self.notebook.select())]
         except Exception:
             return "izin"
 
@@ -223,6 +237,14 @@ class IzinKartiApp:
             if not satir.empty:
                 r = satir.iloc[0]
                 ogr = {"okul_no": r["okul_no"], "ad_soyad": r["ad_soyad"], "sinif": r["sinif"]}
+        elif tip == "ogretmen":
+            if self._nobetci_odak:
+                tip = "nobetci"
+            elif self.son_secilen.get("ogretmen") is not None and not self.ogretmen_df.empty:
+                satir = self.ogretmen_df[self.ogretmen_df["id"] == self.son_secilen["ogretmen"]]
+                if not satir.empty:
+                    r = satir.iloc[0]
+                    ogr = {"id": r["id"], "ad_soyad": r["ad_soyad"], "gorev": r["gorev"]}
         self.canvas_onizleme.delete("all")
         try:
             resim = onizleme_resmi(tip, self._kart_ayarlari(), ogr, ONIZLEME_GEN - 6, ONIZLEME_YUK - 6)
@@ -246,6 +268,8 @@ class IzinKartiApp:
             "qr_ekle": self.var_qr.get(),
             "foto_ekle": True, "foto_klasoru": self.foto_klasoru,
             "okul_logo_yolu": self.okul_logo_yolu,
+            "ogretmen_foto_klasoru": self._ogretmen_foto_klasoru(),
+            "nobet_yeri": self.ent_nobet_yeri.get().strip() if hasattr(self, "ent_nobet_yeri") else "",
         }
 
     # ------------------------------------------------------------------
@@ -390,6 +414,216 @@ class IzinKartiApp:
         self.tablo_kimlik.bind("<space>", lambda e: self.secili_satirlari_degistir("kimlik"))
 
     # ------------------------------------------------------------------
+    # SEKME 4: ÖĞRETMEN KİMLİK KARTI + NÖBETÇİ ÖĞRETMEN KARTI
+    # ------------------------------------------------------------------
+    def arayuz_ogretmen_karti(self, parent):
+        tk.Label(parent, text="Öğretmen Kimlik Kartı", font=("Segoe UI", 14, "bold")).pack(pady=(10, 2))
+        tk.Label(parent, text="Öğretmenleri ekleyin, çift tıklayarak seçin. (Fotoğraflar programa kopyalanır.)",
+                 font=("Segoe UI", 9), fg="gray").pack()
+
+        # Alttan yukarı sırayla yerleştirilir: nöbetçi kutusu, PDF butonu, sonra tablo
+        nobetci = tk.LabelFrame(parent, text=" 🛡️ Nöbetçi Öğretmen Kartı (genel, kişiye bağlı değil) ",
+                                font=("Segoe UI", 9, "bold"), padx=10, pady=6)
+        nobetci.pack(side=tk.BOTTOM, fill=tk.X, pady=(0, 6))
+        tk.Label(nobetci, text="Nöbet Yeri (boş bırakılırsa elle yazılır):").pack(side=tk.LEFT)
+        self.ent_nobet_yeri = tk.Entry(nobetci, width=24)
+        self.ent_nobet_yeri.pack(side=tk.LEFT, padx=(6, 12))
+        tk.Label(nobetci, text="Adet:").pack(side=tk.LEFT)
+        self.ent_nobetci_adet = tk.Entry(nobetci, width=5, justify="center")
+        self.ent_nobetci_adet.insert(0, "9")
+        self.ent_nobetci_adet.pack(side=tk.LEFT, padx=(4, 12))
+        tk.Button(nobetci, text="🖨️ Nöbetçi Kartlarını PDF Yap", bg="#EF6C00", fg="white",
+                  font=("Segoe UI", 10, "bold"), command=self.nobetci_pdf_olustur).pack(side=tk.RIGHT)
+        for e in (self.ent_nobet_yeri, self.ent_nobetci_adet):
+            e.bind("<FocusIn>", self._nobetci_onizle)
+            e.bind("<KeyRelease>", self._nobetci_onizle)
+
+        tk.Button(parent, text="🖨️ Seçili Öğretmenlerin Kimlik Kartlarını PDF Yap", bg="#00897B", fg="white",
+                  font=("Segoe UI", 11, "bold"), command=self.ogretmen_pdf_olustur).pack(side=tk.BOTTOM, fill=tk.X, pady=6)
+
+        ust = tk.Frame(parent)
+        ust.pack(fill=tk.X, pady=(8, 4))
+        tk.Button(ust, text="+ Öğretmen Ekle", bg="#009688", fg="white",
+                  command=lambda: self.ogretmen_formu()).pack(side=tk.LEFT, padx=2)
+        tk.Button(ust, text="✏️ Düzenle", command=self.ogretmen_duzenle).pack(side=tk.LEFT, padx=2)
+        tk.Button(ust, text="🗑️ Seçilileri Sil", bg="#f44336", fg="white",
+                  command=self.ogretmen_sil).pack(side=tk.LEFT, padx=2)
+        self.lbl_secili_ogretmen = tk.Label(ust, text="Seçili: 0", fg="#555", font=("Segoe UI", 9))
+        self.lbl_secili_ogretmen.pack(side=tk.LEFT, padx=10)
+        tk.Button(ust, text="☐ Temizle", command=lambda: self.secimi_temizle("ogretmen")).pack(side=tk.RIGHT, padx=2)
+        tk.Button(ust, text="☑ Tümünü Seç", command=lambda: self.tumunu_sec("ogretmen")).pack(side=tk.RIGHT, padx=2)
+
+        cerceve = tk.Frame(parent)
+        cerceve.pack(fill=tk.BOTH, expand=True)
+        self.tablo_ogretmen = ttk.Treeview(cerceve, columns=("Sec", "Ad Soyad", "Görev", "Foto"), show="headings", height=8)
+        for kol, baslik, gen, hiza in (("Sec", "Seç", 50, "center"), ("Ad Soyad", "Adı Soyadı", 230, "w"),
+                                       ("Görev", "Görevi", 250, "w"), ("Foto", "Fotoğraf", 70, "center")):
+            self.tablo_ogretmen.heading(kol, text=baslik)
+            self.tablo_ogretmen.column(kol, width=gen, anchor=hiza)
+        sb = ttk.Scrollbar(cerceve, orient=tk.VERTICAL, command=self.tablo_ogretmen.yview)
+        self.tablo_ogretmen.configure(yscrollcommand=sb.set)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tablo_ogretmen.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.tablo_ogretmen.bind("<Double-1>", lambda e: self.satir_degistir(e, "ogretmen"))
+        self.tablo_ogretmen.bind("<space>", lambda e: self.secili_satirlari_degistir("ogretmen"))
+        self.tablo_ogretmen.bind("<ButtonRelease-1>", self._ogretmen_tikla)
+
+    def _nobetci_onizle(self, event=None):
+        self._nobetci_odak = True
+        self.onizleme_planla()
+
+    def _ogretmen_tikla(self, event):
+        """Tek tıklanan öğretmenin kartını önizlemede göster."""
+        iid = self.tablo_ogretmen.identify_row(event.y)
+        if iid:
+            self.son_secilen["ogretmen"] = iid
+            self._nobetci_odak = False
+            self.onizleme_planla()
+
+    # --- Fotoğraf yolları (öğretmen fotoğrafları öğrenci fotoğraflarından ayrı klasörde)
+    def _ogretmen_foto_klasoru(self):
+        return os.path.join(UYGULAMA_DIZINI, "ogretmen_fotograflari")
+
+    def _ogretmen_foto_yolu(self, ogretmen_id):
+        return os.path.join(self._ogretmen_foto_klasoru(), f"{ogretmen_id}.jpg")
+
+    def _ogretmen_foto_kaydet(self, ogretmen_id, kaynak):
+        os.makedirs(self._ogretmen_foto_klasoru(), exist_ok=True)
+        img = ImageOps.exif_transpose(Image.open(kaynak)).convert("RGB")
+        img.thumbnail((700, 900))
+        img.save(self._ogretmen_foto_yolu(ogretmen_id), "JPEG", quality=92)
+
+    # --- Liste
+    def ogretmenleri_yenile(self):
+        self.ogretmen_df = ogretmenleri_yukle()
+        mevcut = set(self.ogretmen_df["id"])
+        self.secili["ogretmen"] &= mevcut
+        if self.son_secilen["ogretmen"] not in mevcut:
+            self.son_secilen["ogretmen"] = None
+        tablo = self.tablo_ogretmen
+        for i in tablo.get_children():
+            tablo.delete(i)
+        for _, r in self.ogretmen_df.iterrows():
+            foto = "✔ Var" if os.path.exists(self._ogretmen_foto_yolu(r["id"])) else "✘ Yok"
+            isaret = ISARET_ACIK if r["id"] in self.secili["ogretmen"] else ISARET_KAPALI
+            tablo.insert("", tk.END, iid=r["id"], values=(isaret, r["ad_soyad"], r["gorev"], foto))
+        self._secim_sayisi_guncelle()
+        self.onizleme_planla()
+
+    # --- Ekle / düzenle formu
+    def ogretmen_formu(self, kayit=None):
+        pencere = tk.Toplevel(self.root)
+        pencere.title("Öğretmen Düzenle" if kayit else "Öğretmen Ekle")
+        pencere.geometry("380x330")
+        pencere.resizable(False, False)
+        pencere.grab_set()
+
+        tk.Label(pencere, text="Adı Soyadı:").pack(pady=(14, 2))
+        ent_ad = tk.Entry(pencere, width=38)
+        ent_ad.pack()
+
+        tk.Label(pencere, text="Görevi (listeden seçin veya yazın):").pack(pady=(10, 2))
+        cmb_gorev = ttk.Combobox(pencere, values=GOREV_ONERILERI, width=35)
+        cmb_gorev.pack()
+
+        tk.Label(pencere, text="Fotoğraf:").pack(pady=(10, 2))
+        secilen_foto = {"yol": None}
+        lbl_foto = tk.Label(pencere, text="Seçilmedi", fg="gray", font=("Segoe UI", 8))
+
+        def foto_sec():
+            yol = filedialog.askopenfilename(parent=pencere, filetypes=[("Resim", "*.jpg *.jpeg *.png")])
+            if yol:
+                secilen_foto["yol"] = yol
+                lbl_foto.config(text=f"Seçildi: {os.path.basename(yol)}", fg="green")
+
+        tk.Button(pencere, text="Fotoğraf Seç", command=foto_sec).pack()
+        lbl_foto.pack()
+
+        if kayit:
+            ent_ad.insert(0, kayit["ad_soyad"])
+            cmb_gorev.set(kayit["gorev"])
+            if os.path.exists(self._ogretmen_foto_yolu(kayit["id"])):
+                lbl_foto.config(text="Mevcut fotoğraf var (değiştirmek için yenisini seçin)", fg="#555")
+
+        def kaydet():
+            ad = ent_ad.get().strip()
+            if not ad:
+                messagebox.showerror("Hata", "Ad Soyad zorunludur.", parent=pencere)
+                return
+            try:
+                if kayit:
+                    ogretmen_id = kayit["id"]
+                    ogretmen_guncelle(ogretmen_id, ad, cmb_gorev.get())
+                else:
+                    ogretmen_id = ogretmen_ekle(ad, cmb_gorev.get())
+                if secilen_foto["yol"]:
+                    self._ogretmen_foto_kaydet(ogretmen_id, secilen_foto["yol"])
+            except Exception as e:
+                messagebox.showerror("Hata", f"Kaydedilemedi:\n{e}", parent=pencere)
+                return
+            self.son_secilen["ogretmen"] = str(ogretmen_id)
+            self._nobetci_odak = False
+            pencere.destroy()
+            self.ogretmenleri_yenile()
+
+        tk.Button(pencere, text="Kaydet", bg="#4CAF50", fg="white", command=kaydet).pack(pady=16)
+
+    def ogretmen_duzenle(self):
+        secili = self.tablo_ogretmen.selection()
+        if len(secili) != 1:
+            messagebox.showwarning("Uyarı", "Düzenlemek için tabloda tek bir öğretmene tıklayın (satır vurgulansın).")
+            return
+        satir = self.ogretmen_df[self.ogretmen_df["id"] == secili[0]]
+        if not satir.empty:
+            self.ogretmen_formu(satir.iloc[0].to_dict())
+
+    def ogretmen_sil(self):
+        idler = sorted(self.secili["ogretmen"], key=int)
+        if not idler:
+            messagebox.showwarning("Uyarı", "Silmek istediğiniz öğretmenleri çift tıklayarak seçin.")
+            return
+        if not messagebox.askyesno("Emin misiniz?", f"Seçili {len(idler)} öğretmen kalıcı olarak silinecek. Onaylıyor musunuz?"):
+            return
+        ogretmenleri_sil(idler)
+        for i in idler:
+            try:
+                os.remove(self._ogretmen_foto_yolu(i))
+            except OSError:
+                pass
+        self.secili["ogretmen"] -= set(idler)
+        self.ogretmenleri_yenile()
+
+    # --- PDF
+    def ogretmen_pdf_olustur(self):
+        secili = self.secili["ogretmen"]
+        if self.ogretmen_df.empty or not secili:
+            messagebox.showwarning("Uyarı", "Lütfen tablodan en az bir öğretmen seçin.")
+            return
+        kayitlar = self.ogretmen_df[self.ogretmen_df["id"].isin(secili)].to_dict("records")
+        yol = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                                           initialfile="ogretmen_kimlik_kartlari.pdf")
+        if yol:
+            try:
+                ogretmen_kimlik_uret(kayitlar, self._kart_ayarlari(), yol)
+                messagebox.showinfo("Başarılı", f"Öğretmen kimlik kartları kaydedildi ({len(kayitlar)} adet):\n{yol}")
+            except Exception as e:
+                messagebox.showerror("PDF Hatası", str(e))
+
+    def nobetci_pdf_olustur(self):
+        adet_str = self.ent_nobetci_adet.get().strip()
+        if not adet_str.isdigit() or not (0 < int(adet_str) <= 500):
+            messagebox.showerror("Hata", "Adet 1 ile 500 arasında bir sayı olmalı.")
+            return
+        yol = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                                           initialfile="nobetci_ogretmen_kartlari.pdf")
+        if yol:
+            try:
+                nobetci_kart_uret(int(adet_str), self._kart_ayarlari(), yol)
+                messagebox.showinfo("Başarılı", f"{adet_str} adet nöbetçi öğretmen kartı kaydedildi:\n{yol}")
+            except Exception as e:
+                messagebox.showerror("PDF Hatası", str(e))
+
+    # ------------------------------------------------------------------
     # HAKKINDA PENCERESİ
     # ------------------------------------------------------------------
     def hakkinda_penceresi(self):
@@ -404,17 +638,16 @@ class IzinKartiApp:
 
         aciklama = """
         Bu program, okul yöneticileri ve öğretmenlerin ihtiyaç duyduğu 
-        Öğle Arası İzin Kartı, Ziyaretçi Kartı ve Öğrenci Kimlik Kartı 
-        gibi belgeleri hızlı ve pratik bir şekilde oluşturup PDF olarak 
+        okul kartlarını hızlı ve pratik bir şekilde oluşturup PDF olarak 
         kaydetmelerini sağlar.
 
+        • İzin, ziyaretçi, öğrenci kimlik, öğretmen kimlik ve nöbetçi öğretmen kartları.
         • E-Okul ve Taşımalı Excel listeleri ile tam uyumludur.
         • Manuel öğrenci ekleme ve silme özelliği vardır.
         • Verileriniz yerel veritabanında (SQLite) güvenle saklanır.
         • MEB kurum renkleri ve logolar desteklenir.
         
-        Geliştirici: [Adınız Soyadınız]
-        GitHub: github.com/kullanici_adiniz
+        GitHub: github.com/hasandede74/KimlikKarti
         """
         tk.Label(pencere, text=aciklama, font=("Segoe UI", 9), justify="left", wraplength=450).pack(pady=10)
 
@@ -508,9 +741,11 @@ class IzinKartiApp:
             self.lbl_secili_izin.config(text=f"Seçili: {len(self.secili['izin'])}")
         if hasattr(self, "lbl_secili_kimlik"):
             self.lbl_secili_kimlik.config(text=f"Seçili: {len(self.secili['kimlik'])}")
+        if hasattr(self, "lbl_secili_ogretmen"):
+            self.lbl_secili_ogretmen.config(text=f"Seçili: {len(self.secili['ogretmen'])}")
 
     def _tablo_al(self, tip):
-        return self.tablo if tip == "izin" else self.tablo_kimlik
+        return {"izin": self.tablo, "kimlik": self.tablo_kimlik, "ogretmen": self.tablo_ogretmen}[tip]
 
     def _isaretle(self, tip, no, secili_mi):
         tablo = self._tablo_al(tip)
@@ -534,6 +769,8 @@ class IzinKartiApp:
         yeni = iid not in self.secili[tip]
         for h in hedefler:
             self._isaretle(tip, h, yeni)
+        if tip == "ogretmen":
+            self._nobetci_odak = False
         self._secim_sayisi_guncelle()
         self.onizleme_planla()
 

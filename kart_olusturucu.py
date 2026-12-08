@@ -247,20 +247,46 @@ def _gecerli_dosya(yol):
     return bool(yol) and os.path.isfile(yol)
 
 
-def _logo_cipi(c, cx, cy, d, yol):
-    """Beyaz yuvarlak zemin üzerine logo yerleştirir (her kart rengiyle uyumlu)."""
+@lru_cache(maxsize=8)
+def _logo_kirpilmis(yol, degisim):
+    """Logonun etrafındaki saydam/beyaz boşlukları kırpar (PNG baytları döner)."""
+    img = Image.open(yol).convert("RGBA")
+    alfa = img.getchannel("A")
+    if alfa.getextrema()[0] < 250:                       # saydam alan var
+        maske = alfa.point(lambda v: 255 if v > 8 else 0)
+    else:                                                # opak: beyaza yakın kenarları at
+        maske = img.convert("L").point(lambda v: 255 if v < 245 else 0)
+    kutu = maske.getbbox()
+    if kutu:
+        img = img.crop(kutu)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _logo_cipi(c, cx, cy, d, yol, doluluk=0.74, kirp=False):
+    """Beyaz yuvarlak zemin üzerine logo yerleştirir.
+    doluluk: logonun daire çapına oranı; kirp: logonun kendi iç boşluklarını da kırpar."""
     if not _gecerli_dosya(yol):
         return False
     try:
-        okuyucu = ImageReader(yol)
+        if kirp:
+            okuyucu = ImageReader(io.BytesIO(_logo_kirpilmis(yol, os.path.getmtime(yol))))
+        else:
+            okuyucu = ImageReader(yol)
     except Exception:
         return False
     _daire(c, cx, cy, d / 2 + 0.35, dolgu=BEYAZ, alfa=0.35)   # yumuşak hale
     _daire(c, cx, cy, d / 2, dolgu=BEYAZ)
-    ic = d * 0.74
+    ic = d * doluluk
     c.drawImage(okuyucu, (cx - ic / 2) * mm, (cy - ic / 2) * mm, width=ic * mm, height=ic * mm,
                 preserveAspectRatio=True, anchor="c", mask="auto")
     return True
+
+
+def _meb_logo_cipi(c, cx, cy, d):
+    """Bakanlık logosu: beyaz alan en aza insin diye kırpılıp dairenin neredeyse tamamına yayılır."""
+    return _logo_cipi(c, cx, cy, d, _meb_logo_yolu(), doluluk=0.94, kirp=True)
 
 
 def _foto_bul(okul_no, foto_klasoru):
@@ -390,10 +416,10 @@ def _izin_ciz(c, x, y, ogr, ayar):
 
     # ---- Başlık: logolar + okul adı + kart başlığı
     sol_x = 4.0
-    if _logo_cipi(c, 4 + 5.2, H - 7.7, 10.4, _meb_logo_yolu()):
+    if _meb_logo_cipi(c, 4 + 5.2, H - 7.7, 10.4):
         sol_x = 4 + 10.4 + 2.4
     sag_x = W - 4.0
-    if _logo_cipi(c, W - 4 - 4.2, H - 5.4, 8.4, ayar.get("okul_logo_yolu")):
+    if _logo_cipi(c, W - 4 - 4.2, H - 5.4, 8.4, ayar.get("okul_logo_yolu"), doluluk=0.94, kirp=True):
         sag_x = W - 4 - 8.4 - 2.4
     genislik = sag_x - sol_x
 
@@ -427,7 +453,7 @@ def _izin_ciz(c, x, y, ogr, ayar):
     _yaz(c, bx, 14.0, str(ogr["okul_no"]), FONT_BOLD, 7.4, KOYU_YAZI)
 
     if ayar.get("qr_ekle"):
-        _qr_ciz(c, W - 4 - 12, 15, 12, ogr["okul_no"])
+        _qr_ciz(c, W - 4 - 13.4, 12.2, 13.4, ogr["okul_no"])
 
     # ---- Alt şerit içeriği
     # saat (saat ikonu + öğle arası saati)
@@ -456,7 +482,10 @@ def _izin_ciz(c, x, y, ogr, ayar):
 # ======================================================================
 #  2) ÖĞRENCİ KİMLİK KARTI  (DİKEY)
 # ======================================================================
-def _kimlik_ciz(c, x, y, ogr, ayar):
+# --- Dikey kartların ortak parçaları (öğrenci / öğretmen / nöbetçi kartı aynı ailedendir) ---
+def _dikey_kart(c, x, y, ayar, etiket, govde):
+    """Ortak iskelet: dalgalı degrade başlık, logolar, okul adı ve başlık hapı.
+    Kartın gövdesini govde(c, W, H, ana, orta, koyu, acik) geri çağrısı çizer."""
     W, H = 54.0, 85.6
     ana = _renk(ayar.get("renk"))
     orta, koyu, acik = _koyulat(ana, 0.12), _koyulat(ana, 0.34), _acik(ana, 0.90)
@@ -490,8 +519,8 @@ def _kimlik_ciz(c, x, y, ogr, ayar):
     c.restoreState()
 
     # ---- Logolar + okul adı
-    sol_var = _logo_cipi(c, 4 + 4.3, H - 7.6, 8.6, _meb_logo_yolu())
-    sag_var = _logo_cipi(c, W - 4 - 4.3, H - 7.6, 8.6, ayar.get("okul_logo_yolu"))
+    sol_var = _meb_logo_cipi(c, 4 + 4.3, H - 7.6, 8.6)
+    sag_var = _logo_cipi(c, W - 4 - 4.3, H - 7.6, 8.6, ayar.get("okul_logo_yolu"), doluluk=0.94, kirp=True)
     ayrilan = 8.6 + 2.2 if (sol_var or sag_var) else 0
     metin_w = W - 8 - 2 * ayrilan
     satirlar, b = _satirlara_bol(ayar.get("okul_adi", VARSAYILAN_OKUL), FONT_BOLD, 7.0, metin_w, 2, 5.0)
@@ -501,53 +530,142 @@ def _kimlik_ciz(c, x, y, ogr, ayar):
         _yaz(c, W / 2, H - 6.6, satirlar[0], FONT_BOLD, b, BEYAZ, "orta")
         _yaz(c, W / 2, H - 6.6 - b * 0.42, satirlar[1], FONT_BOLD, b, BEYAZ, "orta")
 
-    # "ÖĞRENCİ KİMLİK KARTI" hapı
-    etiket = "ÖĞRENCİ KİMLİK KARTI"
+    # ---- Başlık hapı
     eb = 4.4
     ew = _genislik(etiket, FONT_BOLD, eb, 0.3) / mm
     _dikdortgen(c, W / 2 - (ew + 5) / 2, H - 16.6, ew + 5, 4.6, r=2.3, dolgu=BEYAZ)
     _yaz(c, W / 2, H - 15.1, etiket, FONT_BOLD, eb, koyu, "orta", aralik=0.3)
 
-    # ---- Yuvarlak fotoğraf
+    govde(c, W, H, ana, orta, koyu, acik)
+
+    c.restoreState()
+    _kart_cercevesi(c, W, H)
+    c.restoreState()
+
+
+def _foto_dairesi(c, W, H, ana, foto_no, foto_ayar):
+    """Başlığın altında yarı taşan yuvarlak fotoğraf (yoksa silüet)."""
     cx, cy = W / 2, H - 31.4
     _daire(c, cx + 0.3, cy - 0.7, 14.2, dolgu=SIYAH, alfa=0.10)      # gölge
     _daire(c, cx, cy, 14.0, dolgu=BEYAZ)
     _daire(c, cx, cy, 12.9, dolgu=ana)
-    _foto_alani(c, cx - 12.2, cy - 12.2, 24.4, 24.4, ogr["okul_no"], ayar, daire=True)
+    _foto_alani(c, cx - 12.2, cy - 12.2, 24.4, 24.4, foto_no, foto_ayar, daire=True)
 
-    # ---- Ad soyad (en fazla 2 satır) + sınıf hapı
-    ad_satirlar, b = _satirlara_bol(ogr["ad_soyad"], FONT_BOLD, 9.2, W - 7, 2, 6.2)
+
+def _ad_ve_rozet(c, W, ad, rozet, koyu):
+    """Ad soyad (en fazla 2 satır) + altında renkli hap (sınıf / görev)."""
+    ad_satirlar, b = _satirlara_bol(ad, FONT_BOLD, 9.2, W - 7, 2, 6.2)
     if len(ad_satirlar) == 1:
         _yaz(c, W / 2, 34.6, ad_satirlar[0], FONT_BOLD, b, KOYU_YAZI, "orta")
     else:
         _yaz(c, W / 2, 36.6, ad_satirlar[0], FONT_BOLD, b, KOYU_YAZI, "orta")
         _yaz(c, W / 2, 36.6 - b * 0.43, ad_satirlar[1], FONT_BOLD, b, KOYU_YAZI, "orta")
-
-    sinif, sb = _sigdir(ogr["sinif"], FONT_BOLD, 6.3, W - 12, 4.6)
-    sw = _genislik(sinif, FONT_BOLD, sb) / mm
+    metin, sb = _sigdir(rozet, FONT_BOLD, 6.3, W - 10, 4.4)
+    sw = _genislik(metin, FONT_BOLD, sb) / mm
     _dikdortgen(c, W / 2 - (sw + 6) / 2, 26.2, sw + 6, 4.5, r=2.25, dolgu=koyu)
-    _yaz(c, W / 2, 27.6, sinif, FONT_BOLD, sb, BEYAZ, "orta")
+    _yaz(c, W / 2, 27.6, metin, FONT_BOLD, sb, BEYAZ, "orta")
 
-    # ---- Okul no | Geçerlilik
-    _cizgi(c, W / 2, 17.9, W / 2, 23.2, INCE_CIZGI, 0.6)
-    _yaz(c, 15.5, 22.2, "OKUL NO", FONT_BOLD, 3.4, koyu, "orta", aralik=0.4)
-    no, nb = _sigdir(str(ogr["okul_no"]), FONT_BOLD, 7.8, 21, 5.0)
-    _yaz(c, 15.5, 18.7, no, FONT_BOLD, nb, KOYU_YAZI, "orta")
-    _yaz(c, 38.5, 22.2, "GEÇERLİLİK", FONT_BOLD, 3.4, koyu, "orta", aralik=0.4)
-    yil, yb = _sigdir(ayar.get("yil", VARSAYILAN_YIL), FONT_BOLD, 7.8, 21, 5.0)
-    _yaz(c, 38.5, 18.7, yil, FONT_BOLD, yb, KOYU_YAZI, "orta")
+
+def _bilgi_satiri(c, W, bilgiler, koyu):
+    """1 veya 2 sütunlu küçük bilgi satırı: [(ETİKET, değer), ...]"""
+    if len(bilgiler) == 2:
+        merkezler = [15.5, 38.5]
+        _cizgi(c, W / 2, 17.9, W / 2, 23.2, INCE_CIZGI, 0.6)
+    else:
+        merkezler = [W / 2]
+    for (etiket, deger), mx in zip(bilgiler, merkezler):
+        _yaz(c, mx, 22.2, etiket, FONT_BOLD, 3.4, koyu, "orta", aralik=0.4)
+        d, db = _sigdir(str(deger), FONT_BOLD, 7.8, 21, 5.0)
+        _yaz(c, mx, 18.7, d, FONT_BOLD, db, KOYU_YAZI, "orta")
     _cizgi(c, 4, 16.4, W - 4, 16.4, INCE_CIZGI, 0.5)
 
-    # ---- Alt bölüm: QR + imza
+
+def _alt_bolum(c, W, ayar, qr_veri, ana):
+    """Alt kısım: QR (isteğe bağlı) + müdür imza alanı."""
     if ayar.get("qr_ekle"):
-        _qr_ciz(c, 5.0, 4.9, 9.8, ogr["okul_no"])
+        _qr_ciz(c, 5.0, 4.9, 9.8, qr_veri)
         _imza_blogu(c, 36.5, 9.8, 22.0, ayar.get("mudur_adi", ""), ana, 4.4)
     else:
         _imza_blogu(c, W / 2, 9.8, 26.0, ayar.get("mudur_adi", ""), ana, 4.8)
 
-    c.restoreState()
-    _kart_cercevesi(c, W, H)
-    c.restoreState()
+
+def _kimlik_ciz(c, x, y, ogr, ayar):
+    """Öğrenci kimlik kartı."""
+    def govde(c, W, H, ana, orta, koyu, acik):
+        _foto_dairesi(c, W, H, ana, ogr["okul_no"], ayar)
+        _ad_ve_rozet(c, W, ogr["ad_soyad"], ogr["sinif"], koyu)
+        _bilgi_satiri(c, W, [("OKUL NO", ogr["okul_no"]), ("GEÇERLİLİK", ayar.get("yil", VARSAYILAN_YIL))], koyu)
+        _alt_bolum(c, W, ayar, ogr["okul_no"], ana)
+    _dikey_kart(c, x, y, ayar, "ÖĞRENCİ KİMLİK KARTI", govde)
+
+
+# ======================================================================
+#  2b) ÖĞRETMEN KİMLİK KARTI  (DİKEY)
+# ======================================================================
+def _ogretmen_foto_ayari(ayar):
+    """Öğretmen fotoğrafları ayrı klasörde tutulur (öğrenci okul numaralarıyla karışmasın)."""
+    a = dict(ayar)
+    a["foto_klasoru"] = ayar.get("ogretmen_foto_klasoru", "")
+    a["foto_ekle"] = True
+    return a
+
+
+def _ogretmen_ciz(c, x, y, ogr, ayar):
+    """ogr: {'id', 'ad_soyad', 'gorev'}"""
+    foto_ayar = _ogretmen_foto_ayari(ayar)
+
+    def govde(c, W, H, ana, orta, koyu, acik):
+        _foto_dairesi(c, W, H, ana, ogr["id"], foto_ayar)
+        _ad_ve_rozet(c, W, ogr["ad_soyad"], ogr.get("gorev") or "Öğretmen", koyu)
+        _bilgi_satiri(c, W, [("GEÇERLİLİK", ayar.get("yil", VARSAYILAN_YIL))], koyu)
+        _alt_bolum(c, W, ayar, f"OGRT-{ogr['id']}", ana)
+    _dikey_kart(c, x, y, ayar, "ÖĞRETMEN KİMLİK KARTI", govde)
+
+
+# ======================================================================
+#  2c) NÖBETÇİ ÖĞRETMEN KARTI  (DİKEY, genel / kişiye bağlı değil)
+# ======================================================================
+def _nobetci_ciz(c, x, y, ayar):
+    def govde(c, W, H, ana, orta, koyu, acik):
+        # Fotoğraf yerine kalkan + onay işareti
+        cx, cy = W / 2, H - 31.4
+        _daire(c, cx + 0.3, cy - 0.7, 14.2, dolgu=SIYAH, alfa=0.10)
+        _daire(c, cx, cy, 14.0, dolgu=BEYAZ)
+        _daire(c, cx, cy, 12.9, dolgu=ana)
+        kalkan = _yol_olustur(c, [("M", cx - 6.5, cy + 6.2), ("L", cx, cy + 8.4), ("L", cx + 6.5, cy + 6.2),
+                                  ("L", cx + 6.5, cy + 0.4),
+                                  ("C", cx + 6.5, cy - 4.6, cx + 2.6, cy - 7.0, cx, cy - 8.4),
+                                  ("C", cx - 2.6, cy - 7.0, cx - 6.5, cy - 4.6, cx - 6.5, cy + 0.4)])
+        c.saveState()
+        c.setFillColor(BEYAZ)
+        c.drawPath(kalkan, stroke=0, fill=1)
+        c.setStrokeColor(ana)
+        c.setLineWidth(1.5)
+        c.setLineCap(1)
+        c.setLineJoin(1)
+        t = c.beginPath()
+        t.moveTo((cx - 3.2) * mm, (cy + 0.1) * mm)
+        t.lineTo((cx - 1.0) * mm, (cy - 2.3) * mm)
+        t.lineTo((cx + 3.4) * mm, (cy + 3.0) * mm)
+        c.drawPath(t, stroke=1, fill=0)
+        c.restoreState()
+
+        # Büyük başlık
+        _yaz(c, W / 2, 34.6, "NÖBETÇİ", FONT_BOLD, 13.5, KOYU_YAZI, "orta", aralik=0.8)
+        _yaz(c, W / 2, 30.0, "ÖĞRETMEN", FONT_BOLD, 8.4, koyu, "orta", aralik=1.6)
+
+        # Elle doldurulacak alanlar (silinebilir kalemle yazılabilsin diye çizgili)
+        nobet_yeri = (ayar.get("nobet_yeri") or "").strip()
+        alanlar = [("ADI SOYADI", "", 25.8), ("NÖBET YERİ", nobet_yeri, 18.8), ("TARİH", "", 11.8)]
+        for etiket, deger, ly in alanlar:
+            _yaz(c, 5.5, ly, etiket, FONT_BOLD, 3.4, koyu, aralik=0.45)
+            _cizgi(c, 5.5, ly - 4.6, W - 5.5, ly - 4.6, Color(0.55, 0.57, 0.62), 0.45)
+            if deger:
+                d, db = _sigdir(deger, FONT_BOLD, 7.4, W - 11.5, 5.0)
+                _yaz(c, 5.5, ly - 3.3, d, FONT_BOLD, db, KOYU_YAZI)
+        if ayar.get("yil"):
+            _yaz(c, W / 2, 3.9, f"{ayar['yil']} Eğitim Öğretim Yılı", FONT_NORMAL, 3.6, GRI_YAZI, "orta")
+    _dikey_kart(c, x, y, ayar, "NÖBET KARTI", govde)
 
 
 # ======================================================================
@@ -655,6 +773,18 @@ def ogrenci_kimlik_uret(ogrenciler, ayarlar, cikti_yolu):
                     lambda c, x, y, o: _kimlik_ciz(c, x, y, o, ayarlar), cikti_yolu)
 
 
+def ogretmen_kimlik_uret(ogretmenler, ayarlar, cikti_yolu):
+    """Öğretmen kimlik kartları (dikey). ogretmenler: [{'id','ad_soyad','gorev'}, ...]"""
+    return _pdf_yaz(ogretmenler, DIKEY_GENISLIK, DIKEY_YUKSEKLIK,
+                    lambda c, x, y, o: _ogretmen_ciz(c, x, y, o, ayarlar), cikti_yolu)
+
+
+def nobetci_kart_uret(adet, ayarlar, cikti_yolu):
+    """Genel nöbetçi öğretmen kartları (dikey), adet kadar."""
+    return _pdf_yaz([None] * adet, DIKEY_GENISLIK, DIKEY_YUKSEKLIK,
+                    lambda c, x, y, _: _nobetci_ciz(c, x, y, ayarlar), cikti_yolu)
+
+
 def ziyaretci_kart_uret(baslangic_no, adet, ayarlar, cikti_yolu):
     """Ziyaretçi kartları (dikey). Numaralar baslangic_no+1'den başlar."""
     numaralar = [baslangic_no + i + 1 for i in range(adet)]
@@ -666,20 +796,25 @@ def ziyaretci_kart_uret(baslangic_no, adet, ayarlar, cikti_yolu):
 #  CANLI ÖNİZLEME  (gerçek PDF çizimini PNG'ye çevirir -> birebir aynı görüntü)
 # ======================================================================
 ORNEK_OGRENCI = {"okul_no": "1234", "ad_soyad": "Ayşe Nur ÇELİKÖZ", "sinif": "3. Sınıf / A Şubesi"}
+ORNEK_OGRETMEN = {"id": "0", "ad_soyad": "Mehmet Ali YILMAZ", "gorev": "Sınıf Öğretmeni"}
 
 
 def onizleme_resmi(tip, ayarlar, ogr=None, max_genislik=340, max_yukseklik=250):
-    """tip: 'izin' | 'kimlik' | 'ziyaretci'  ->  PIL.Image"""
+    """tip: 'izin' | 'kimlik' | 'ziyaretci' | 'ogretmen' | 'nobetci'  ->  PIL.Image"""
     try:
         import pymupdf
     except ImportError:
         import fitz as pymupdf       # eski PyMuPDF sürümleri
 
-    ogr = ogr or ORNEK_OGRENCI
+    ogr = ogr or (ORNEK_OGRETMEN if tip == "ogretmen" else ORNEK_OGRENCI)
     if tip == "izin":
         kw, kh, ciz = YATAY_GENISLIK, YATAY_YUKSEKLIK, lambda c, x, y: _izin_ciz(c, x, y, ogr, ayarlar)
     elif tip == "kimlik":
         kw, kh, ciz = DIKEY_GENISLIK, DIKEY_YUKSEKLIK, lambda c, x, y: _kimlik_ciz(c, x, y, ogr, ayarlar)
+    elif tip == "ogretmen":
+        kw, kh, ciz = DIKEY_GENISLIK, DIKEY_YUKSEKLIK, lambda c, x, y: _ogretmen_ciz(c, x, y, ogr, ayarlar)
+    elif tip == "nobetci":
+        kw, kh, ciz = DIKEY_GENISLIK, DIKEY_YUKSEKLIK, lambda c, x, y: _nobetci_ciz(c, x, y, ayarlar)
     else:
         kw, kh, ciz = DIKEY_GENISLIK, DIKEY_YUKSEKLIK, lambda c, x, y: _ziyaretci_ciz(c, x, y, 1, ayarlar)
 

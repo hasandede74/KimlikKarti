@@ -2,6 +2,7 @@
 okul_veritabani.db
 ayarlar.json
 fotograflar/
+ogretmen_fotograflari/
 
 # Python
 __pycache__/

@@ -23,6 +23,15 @@ _TABLO_SQL = """
 """
 
 
+_OGRETMEN_SQL = """
+    CREATE TABLE IF NOT EXISTS ogretmenler (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ad_soyad TEXT NOT NULL,
+        gorev TEXT
+    )
+"""
+
+
 def veritabani_olustur():
     """Veritabanını ve tabloyu oluşturur. Eski sürümde pandas'ın 'replace' ile
     birincil anahtarsız bıraktığı tabloyu da otomatik onarır (veri kaybı olmaz)."""
@@ -42,6 +51,7 @@ def veritabani_olustur():
                 conn.execute("DROP TABLE ogrenciler_eski")
         else:
             conn.execute(_TABLO_SQL)
+        conn.execute(_OGRETMEN_SQL)
         conn.commit()
 
 
@@ -83,4 +93,43 @@ def veritabani_temizle():
     veritabani_olustur()
     with closing(sqlite3.connect(DB_ADI)) as conn:
         conn.execute("DELETE FROM ogrenciler")
+        conn.commit()
+
+
+# ----------------------------------------------------------------------
+#  ÖĞRETMENLER
+# ----------------------------------------------------------------------
+def ogretmen_ekle(ad_soyad, gorev=""):
+    """Öğretmen ekler, yeni kaydın numarasını (id) döndürür."""
+    veritabani_olustur()
+    with closing(sqlite3.connect(DB_ADI)) as conn:
+        imlec = conn.execute("INSERT INTO ogretmenler (ad_soyad, gorev) VALUES (?, ?)",
+                             (ad_soyad.strip(), (gorev or "").strip()))
+        conn.commit()
+        return imlec.lastrowid
+
+
+def ogretmen_guncelle(ogretmen_id, ad_soyad, gorev=""):
+    veritabani_olustur()
+    with closing(sqlite3.connect(DB_ADI)) as conn:
+        conn.execute("UPDATE ogretmenler SET ad_soyad = ?, gorev = ? WHERE id = ?",
+                     (ad_soyad.strip(), (gorev or "").strip(), int(ogretmen_id)))
+        conn.commit()
+
+
+def ogretmenleri_yukle() -> pd.DataFrame:
+    """Sütunlar: id, ad_soyad, gorev (hepsi metin)."""
+    try:
+        veritabani_olustur()
+        with closing(sqlite3.connect(DB_ADI)) as conn:
+            df = pd.read_sql_query("SELECT id, ad_soyad, gorev FROM ogretmenler ORDER BY id", conn)
+        return df.fillna("").astype(str)
+    except Exception:
+        return pd.DataFrame(columns=["id", "ad_soyad", "gorev"])
+
+
+def ogretmenleri_sil(idler):
+    veritabani_olustur()
+    with closing(sqlite3.connect(DB_ADI)) as conn:
+        conn.executemany("DELETE FROM ogretmenler WHERE id = ?", [(int(i),) for i in idler])
         conn.commit()
