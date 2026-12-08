@@ -1,64 +1,50 @@
 # 🎒 Okul Kart Oluşturucu (İzin, Ziyaretçi ve Kimlik Kartları)
 
-Okul yöneticileri ve öğretmenler için **Öğle Arası İzin Kartı**, **Ziyaretçi Kartı** ve **Öğrenci Kimlik Kartı** 
-hazırlayıp A4 PDF olarak kaydetmeyi sağlayan Windows masaüstü uygulamasıdır.
+Okul yöneticileri ve öğretmenler için **Öğle Arası İzin Kartı**, **Ziyaretçi Kartı** ve **Öğrenci Kimlik Kartı** hazırlayıp A4 PDF olarak kaydetmeyi sağlayan Windows masaüstü uygulamasıdır.
 
-Program tamamen yerel çalışır; öğrenci verileri ve fotoğraflar bilgisayarınızdan çıkmaz. 
-İnternet yalnızca güncelleme kontrolü için kullanılır (arka planda, açılışı yavaşlatmaz).
+Program tamamen yerel çalışır; öğrenci verileri ve fotoğraflar bilgisayarınızdan çıkmaz. İnternet yalnızca güncelleme kontrolü için kullanılır (arka planda, açılışı yavaşlatmaz).
 
 ## ✨ Özellikler
 
 **Kartlar**
-- **Öğle Arası İzin Kartı:** yatay (85,6 × 54 mm), A4'e 2×5 = **10 kart**. 
-Fotoğraf, ad soyad, sınıf, okul no, öğle arası saati, açıklama metni, müdür imza alanı ve isteğe bağlı QR kod.
-- **Öğrenci Kimlik Kartı:** dikey (54 × 85,6 mm), A4'e 3×3 = **9 kart**. 
-Yuvarlak fotoğraf, ad soyad, sınıf, okul no, geçerlilik yılı, imza alanı ve isteğe bağlı QR kod.
-- **Ziyaretçi Kartı:** dikey, A4'e 3×3 = **9 kart**. 
-Otomatik numaralandırma; bir sonraki basımda kaldığı numaradan devam edebilir.
+- **Öğle Arası İzin Kartı:** yatay (85,6 × 54 mm), A4'e 2×5 = **10 kart**. Fotoğraf, ad soyad, sınıf, okul no, öğle arası saati, açıklama metni, müdür imza alanı ve isteğe bağlı QR kod.
+- **Öğrenci Kimlik Kartı:** dikey (54 × 85,6 mm), A4'e 3×3 = **9 kart**. Yuvarlak fotoğraf, ad soyad, sınıf, okul no, geçerlilik yılı, imza alanı ve isteğe bağlı QR kod.
+- **Ziyaretçi Kartı:** dikey, A4'e 3×3 = **9 kart**. Otomatik numaralandırma; bir sonraki basımda kaldığı numaradan devam edebilir.
 - Uzun isimler ve okul adları karttan taşmaz; yazı otomatik küçülür veya iki satıra bölünür.
 - Kartlar yuvarlak köşeli tasarlanmıştır, etraflarında ince kesim çerçevesi bulunur. Sayfa ortalanır.
 
 **Canlı önizleme**
-- Sol paneldeki önizleme PDF'e giden çizimin birebir aynısıdır. 
-Aktif sekmeye göre izin, ziyaretçi veya kimlik kartını gösterir; seçili öğrencinin gerçek bilgileri ve fotoğrafıyla güncellenir.
+- Sol paneldeki önizleme PDF'e giden çizimin birebir aynısıdır. Aktif sekmeye göre izin, ziyaretçi veya kimlik kartını gösterir; seçili öğrencinin gerçek bilgileri ve fotoğrafıyla güncellenir.
 
 **Öğrenci listesi**
 - **Excel entegrasyonu:** E-Okul "Sınıf Listesi" (IOG…) ve Taşımalı Eğitim listelerini (.xls, .xlsx) okur.
-- **Akıllı birleştirme:** Okul numarasına göre birleştirir. 
-Yeni listede boş olan bilgi eskisini silmez (örneğin E-Okul listesi yüklenince "Taşımalı" bilgisi kaybolmaz).
+- **Akıllı birleştirme:** Okul numarasına göre birleştirir. Yeni listede boş olan bilgi eskisini silmez (örneğin E-Okul listesi yüklenince "Taşımalı" bilgisi kaybolmaz).
 - **Manuel ekleme / silme:** "3/a" gibi kısa sınıf yazımları "3. Sınıf / A Şubesi" biçimine çevrilir.
 - **Arama:** Okul no, ad, sınıf, taşımalı durumu veya fotoğraf durumuna göre; Türkçe harf duyarsızdır ("ibrahim" yazınca "İBRAHİM" bulunur).
 - **Seçim:** Çift tıkla veya boşluk tuşuyla seçilir. "Tümünü Seç" görünen (filtrelenmiş) satırları seçer. Arama yapınca seçimler kaybolmaz.
 - Liste `okul_veritabani.db` (SQLite) içinde saklanır ve program açılırken otomatik yüklenir.
 
 **Fotoğraflar**
-- **📷 Fotoğraflı Liste (PDF) Yükle:** e-Okul'dan aldığınız "Fotoğraflı Liste" PDF'lerini (bir veya birkaç tane birden) okur, 
-fotoğrafları okul numarasına göre `OkulNo.jpg` olarak kaydeder.
-- **Fotoğraf sütunu:** Tablolarda her öğrenci için **✔ Var / ✘ Yok** gösterilir; 
-durum etiketinde `Fotoğraf: 160/233` gibi bir sayaç bulunur.
+- **📷 Fotoğraflı Liste (PDF) Yükle:** e-Okul'dan aldığınız "Fotoğraflı Liste" PDF'lerini (bir veya birkaç tane birden) okur, fotoğrafları okul numarasına göre `OkulNo.jpg` olarak kaydeder.
+- **Fotoğraf sütunu:** Tablolarda her öğrenci için **✔ Var / ✘ Yok** gösterilir; durum etiketinde `Fotoğraf: 160/233` gibi bir sayaç bulunur.
 - Aramaya **`fotoğrafsız`** veya **`fotoğraflı`** yazarak eksikleri hızlıca bulabilirsiniz.
 - Fotoğrafı olmayan öğrenci seçili halde PDF yapılırsa program uyarır; o kartta boş silüet çıkar.
 - Fotoğraflar kırpılarak kutuya doldurulur, telefon fotoğraflarının dönme (EXIF) bilgisi düzeltilir.
 
 **Diğer**
 - **Ayarlar:** Okul adı, müdür adı, eğitim yılı, saat, renk, logo, QR tercihi ve fotoğraf klasörü `ayarlar.json` içinde saklanır.
-- **MEB kurum renkleri:** Okul öncesi, ilkokul, ortaokul, ortaöğretim vb. için hazır renkler. 
-Kartların başlık ve vurguları seçilen renkten otomatik türetilir.
+- **MEB kurum renkleri:** Okul öncesi, ilkokul, ortaokul, ortaöğretim vb. için hazır renkler. Kartların başlık ve vurguları seçilen renkten otomatik türetilir.
 - **Güncelleme kontrolü:** Açılışta GitHub'daki son sürümü arka planda kontrol eder.
 
 ## 📷 Fotoğrafları Programa Aktarma
 
 1. e-Okul'dan sınıfların **Fotoğraflı Liste** PDF'ini alın (birden fazla dosya olabilir).
 2. Programda **📷 Fotoğraflı Liste (PDF) Yükle** butonuna basıp PDF'leri seçin.
-3. Fotoğraf klasörü seçili değilse program, kendi yanında `fotograflar` klasörünü açar ve ayara kaydeder. 
-Daha önce klasör seçtiyseniz oraya yazar.
+3. Fotoğraf klasörü seçili değilse program, kendi yanında `fotograflar` klasörünü açar ve ayara kaydeder. Daha önce klasör seçtiyseniz oraya yazar.
 4. Aynı numaralı fotoğraf zaten varsa "üzerine yaz / mevcutları koru / iptal" seçeneği sorulur.
 5. İşlem sonunda kaç fotoğraf aktarıldığı ve kimlerin fotoğrafının hâlâ eksik olduğu gösterilir.
 
-> **Not:** e-Okul PDF'indeki fotoğraflar küçüktür (yaklaşık 131 × 169 piksel). 
-Kartta ve ekranda sorunsuzdur, baskıda biraz yumuşak görünebilir. 
-Yüksek çözünürlüklü orijinalleriniz varsa bunları `OkulNo.jpg` adıyla fotoğraf klasörüne koymanız daha net sonuç verir. 
-Fotoğrafları elle eklemek için klasörü **Fotoğraf Klasörü Seç** ile belirtmeniz yeterlidir (`.jpg`, `.jpeg`, `.png` desteklenir).
+> **Not:** e-Okul PDF'indeki fotoğraflar küçüktür (yaklaşık 131 × 169 piksel). Kartta ve ekranda sorunsuzdur, baskıda biraz yumuşak görünebilir. Yüksek çözünürlüklü orijinalleriniz varsa bunları `OkulNo.jpg` adıyla fotoğraf klasörüne koymanız daha net sonuç verir. Fotoğrafları elle eklemek için klasörü **Fotoğraf Klasörü Seç** ile belirtmeniz yeterlidir (`.jpg`, `.jpeg`, `.png` desteklenir).
 
 ## 🚀 Kurulum ve Çalıştırma (Geliştiriciler İçin)
 
@@ -92,27 +78,28 @@ Fotoğrafları elle eklemek için klasörü **Fotoğraf Klasörü Seç** ile bel
 | `qrcode[pil]` | QR kod |
 | `pymupdf` | Canlı önizleme ve fotoğraflı liste PDF'ini okuma |
 
-## 📦 Bağımsız EXE Olarak Derleme
+## 📦 Tek Dosya EXE Olarak Derleme
 
-Python yüklü olmayan bilgisayarlarda çalıştırmak için PyInstaller kullanabilirsiniz.
+Python yüklü olmayan bilgisayarlarda çalıştırmak için tek dosyalık, ikonlu bir `.exe` üretebilirsiniz.
 
-1. PyInstaller'ı yükleyin:
+**Kolay yol:** Proje klasöründeki **`build_exe.bat`** dosyasına çift tıklayın. Betik gerekli kütüphaneleri ve PyInstaller'ı yükler, EXE'yi derler, geçici dosyaları temizler. Sonuç: **`dist\Okul_Kart_Olusturucu.exe`**
 
-   ```bash
-   pip install pyinstaller
-   ```
+Derlemeden önce şunların klasörde olduğundan emin olun: `launcher.py`, `app_icon.ico`, `README.md`, `assets\DejaVuSans.ttf`, `assets\DejaVuSans-Bold.ttf`, `assets\meb_logo.png`. Eksik varsa betik sizi uyarır.
 
-2. Tek dosyalık `.exe` oluşturun:
+**Elle derlemek isterseniz:**
 
-   ```bash
-   pyinstaller --noconfirm --onefile --windowed --icon="app_icon.ico" --add-data "assets;assets" --add-data "app_icon.ico;." --add-data "README.md;." launcher.py
-   ```
+```bash
+pip install -r requirements.txt pyinstaller
+pyinstaller --noconfirm --clean --onefile --windowed --name "Okul_Kart_Olusturucu" --icon "app_icon.ico" --add-data "assets;assets" --add-data "app_icon.ico;." --add-data "README.md;." --hidden-import openpyxl --hidden-import xlrd --hidden-import qrcode.image.pil launcher.py
+```
 
-   `--add-data "app_icon.ico;."` pencere ikonunun, `--add-data "README.md;."` ise "Hakkında" penceresindeki README düğmesinin EXE içinde çalışması içindir.
+- `--add-data "app_icon.ico;."` pencere ikonunun, `--add-data "README.md;."` ise "Hakkında" penceresindeki README düğmesinin EXE içinde çalışması içindir.
+- `--hidden-import` satırı Excel okuma ve QR kodun EXE'de eksik kalmasını önler.
+- Üretilen EXE yaklaşık 80-130 MB olabilir (pandas ve PyMuPDF içerir). İlk açılışta dosyalar geçici klasöre açıldığı için birkaç saniye gecikme normaldir.
 
-3. `dist` klasöründeki `launcher.exe` dosyasını dilediğiniz yere kopyalayıp kullanabilirsiniz.
+EXE çalıştığında kendi yanında şu dosyaları oluşturur ve kullanır: `okul_veritabani.db` (öğrenci listesi), `ayarlar.json` (ayarlar) ve `fotograflar/` (aktarılan fotoğraflar). EXE'yi başka bir yere taşırken bu dosyaları da birlikte taşıyın.
 
-EXE ilk çalıştığında kendi yanında şu dosyaları oluşturur ve kullanır: `okul_veritabani.db` (öğrenci listesi), `ayarlar.json` (ayarlar) ve `fotograflar/` (aktarılan fotoğraflar). EXE'yi başka bir yere taşırken bu dosyaları da birlikte taşıyın.
+> **Not:** İmzasız tek dosya EXE'leri bazı antivirüs programlarında veya Windows SmartScreen'de uyarı verebilir (yanlış alarm). "Yine de çalıştır" diyebilir ya da `--onefile` yerine `--onedir` ile klasör halinde derleyebilirsiniz.
 
 ## 📁 Proje Yapısı
 
@@ -126,12 +113,12 @@ EXE ilk çalıştığında kendi yanında şu dosyaları oluşturur ve kullanır
 | `ayar_islem.py` | JSON ayar dosyası işlemleri |
 | `config.py` | Kart ölçüleri ve sabit değerler |
 | `launcher.py` | EXE derlemesi için başlatıcı |
+| `build_exe.bat` | Tek tıkla tek dosya EXE derleme betiği |
 | `assets/` | Fontlar ve MEB logosu |
 
 ## 🤝 Katkıda Bulunma
 
-Bu proje açık kaynaklıdır. Hata bildirimleri, öneriler veya geliştirmeler için "Issues" sekmesini kullanabilir 
-veya "Pull Request" gönderebilirsiniz.
+Bu proje açık kaynaklıdır. Hata bildirimleri, öneriler veya geliştirmeler için "Issues" sekmesini kullanabilir veya "Pull Request" gönderebilirsiniz.
 
 ## 📄 Lisans
 
